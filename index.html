@@ -467,7 +467,14 @@ function recalcBudget(){
   if(!budgetShape.value||!budgetComplexity.value||!budgetColor.value){showBudgetPlaceholder();return;}
   const longMm=maxAffordableLength(budgetValue);
   if(!longMm){showBudgetPlaceholder();return;}
-  const shortMm=Math.max(1,Math.round(longMm*SHAPE_RATIO[budgetShape.value]));
+  let shortMm=Math.max(1,Math.round(longMm*SHAPE_RATIO[budgetShape.value]));
+  // Rounding the width can cross a shape threshold; check the displayed dimensions.
+  while(shortMm>0){
+    const quote=pricing.calculate({long:longMm,short:shortMm,complexity:budgetComplexity.value,color:budgetColor.value},'customer');
+    if(quote && quote.rounded<=budgetValue)break;
+    shortMm--;
+  }
+  if(!shortMm){showBudgetPlaceholder();return;}
   if(currentLang==='en'){
     $('budgetLongResult').innerHTML=`Up to ${longMm} mm<span class="inch-value">${inchesFromMm(longMm)}in</span>`;
     $('budgetShortResult').innerHTML=`Up to ${shortMm} mm<span class="inch-value">${inchesFromMm(shortMm)}in</span>`;

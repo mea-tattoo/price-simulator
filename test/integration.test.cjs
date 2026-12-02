@@ -60,6 +60,33 @@ test('budget controller delegates the selected options to the canonical function
   assert.equal(context.result,123);
   assert.deepEqual(JSON.parse(JSON.stringify(received)),{budget:45000,options:{shape:'narrow',complexity:'complex',color:'sevenPlus'}});
 });
+test('displayed budget dimensions round-trip through customer size pricing',()=>{
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  const slider=html.match(/<input id="budget"[^>]*min="(\d+)"[^>]*max="(\d+)"[^>]*step="(\d+)"/);
+  assert.ok(slider,'budget slider limits');
+  const [min,max,step]=slider.slice(1).map(Number);
+  const fields={};
+  const context={
+    pricing,SHAPE_RATIO:pricing.SHAPE_RATIO,maxCalculatedLength:Math.max(...pricing.BASE_BANDS.map(b=>b.max)),
+    currentLang:'ja',budget:{...element(),min,max},budgetShape:element(),budgetComplexity:element(),budgetColor:element(),
+    budgetResult:element(),updateRangeTrack(){},t:s=>s,money:String,$:id=>fields[id]??=element()
+  };
+  vm.createContext(context);
+  vm.runInContext(functionSource('index.html','function maxAffordableLength(','[budgetShape,budgetComplexity,budgetColor]'),context);
+  const recalc=new vm.Script('recalcBudget();');
+  let example;
+  for(let budget=min;budget<=max;budget+=step)for(const shape of Object.keys(pricing.RATE.shape))for(const complexity of Object.keys(pricing.RATE.complexity))for(const color of Object.keys(pricing.RATE.color)){
+    [context.budget.value,context.budgetShape.value,context.budgetComplexity.value,context.budgetColor.value]=[budget,shape,complexity,color];
+    recalc.runInContext(context);
+    const [long,short]=['budgetLongResult','budgetShortResult'].map(id=>Number(fields[id].textContent.match(/\d+/)?.[0]??0));
+    assert.equal(Boolean(long),Boolean(short));
+    if(budget===20000&&shape==='veryNarrow'&&complexity==='veryComplex'&&color==='sevenPlus')example=[long,short];
+    if(!long)continue;
+    const quote=pricing.calculate({long,short,complexity,color},'customer');
+    assert.ok(quote&&quote.rounded<=budget,JSON.stringify({budget,shape,complexity,color,long,short,quote:quote?.rounded}));
+  }
+  assert.deepEqual(example,[44,14]);
+});
 test('both summary languages render the canonical subtotal, discount and total',()=>{
   const elements={};const cards=[{_calc:{rounded:17000},querySelector:()=>({checked:false}),dataset:{}},{_calc:{rounded:25000},querySelector:()=>({checked:false}),dataset:{}}];
   const domElement=()=>({...element(),append(){},appendChild(){}});
